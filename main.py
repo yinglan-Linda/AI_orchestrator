@@ -3,6 +3,10 @@ from dotenv import load_dotenv
 # load environment variables from .env file first
 load_dotenv(dotenv_path=Path(__file__).resolve().parent / ".env")
 
+import sys
+import io
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+
 from memory.memory import SimpleMemory
 from router.router import SimpleRouter
 from llm_client import query_router
