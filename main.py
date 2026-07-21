@@ -23,7 +23,8 @@ def main():
         if user_input.lower() == 'exit':
             break
 
-        # router the user input to the appropriate agent
+        # Step1：REASONING - Analyze user input
+        print(f"\n[REASONING] Analyzing request: '{user_input}'")
         agent_type = router.route(user_input)
 
         # Retrieve recent conversation relevant history for context
@@ -37,9 +38,16 @@ def main():
 
         # Call the model once and get the full response info
         result = query_router(prompt_with_context, agent_type)
-        
-        # Extract content, model name, and source
+
+        # Step2：ACTION - Call the agent
+        print(f"[ACTION] Calling {agent_type}_agent with context...")
         response = result.get("content", "no response")
+
+        # Step3：OBSERVATION 
+        print(f"[OBSERVATION] Generated {len(response.split())} words")
+
+        # Step4：REFLECT
+        print(f"[REFLECT] Running quality check...")
 
         # Run the reviewer only when the request is complex enough to justify an extra check.
         if should_review(user_input, agent_type, response):
