@@ -8,6 +8,7 @@ class SimpleMemory:
         self.user_id = user_id
         self.memory_file = f"memory_{user_id}.json"
         self.conversations = self._load_memory()
+        self.preferences = self._load_preferences()
 
     def _load_memory(self):
         """Load conversations from the JSON file."""
@@ -15,6 +16,20 @@ class SimpleMemory:
             with open(self.memory_file, 'r') as f:
                 return json.load(f)
         return []
+    
+    def _load_preferences(self):
+        """Load user preferences from preferences file"""
+        preferences_file = f"preferences_{self.user_id}.json"
+        if os.path.exists(preferences_file):
+            with open(preferences_file, 'r') as f:
+                return json.load(f)
+        
+        # Default preferences structure
+        return {
+            "preferred_agents": {},  # Format: {"coding": 5, "academic": 3, ...}
+            "feedback_count": 0,     # Total feedback received
+            "preferred_style": "balanced"  # Options: "concise", "detailed", "balanced"
+        }
 
     def save_conversation(self, user_input, agent_response):
         """Save a user-agent exchange to the memory."""
@@ -25,6 +40,42 @@ class SimpleMemory:
         })
         with open(self.memory_file, 'w') as f:
             json.dump(self.conversations, f, indent=2)
+
+    def save_preference(self, agent_type, satisfaction_level):
+        """
+        Record user satisfaction with an agent response.
+        
+        Args:
+            agent_type (str): Type of agent used (e.g., "coding", "academic")
+            satisfaction_level (int): User's satisfaction (1-5, where 5 is most satisfied)
+        """
+        if agent_type not in self.preferences["preferred_agents"]:
+            self.preferences["preferred_agents"][agent_type] = 0
+        
+        # Update score (weighted moving average)
+        current_score = self.preferences["preferred_agents"][agent_type]
+        new_score = (current_score * self.preferences["feedback_count"] + satisfaction_level) / (self.preferences["feedback_count"] + 1)
+        self.preferences["preferred_agents"][agent_type] = round(new_score, 2)
+        
+        self.preferences["feedback_count"] += 1
+        
+        # Save preferences to file
+        preferences_file = f"preferences_{self.user_id}.json"
+        with open(preferences_file, 'w') as f:
+            json.dump(self.preferences, f, indent=2)
+
+    def get_preferred_agent(self):
+        """
+        Get the most preferred agent based on user feedback.
+        
+        Returns:
+            str: Agent type with highest satisfaction score, or None if no preference data
+        """
+        if not self.preferences["preferred_agents"]:
+            return None
+        
+        # Return agent with highest satisfaction score
+        return max(self.preferences["preferred_agents"].items(), key=lambda x: x[1])[0]
 
     def get_recent_history(self, n=5):
         """Retrieve the last 'n' conversation records."""
@@ -72,3 +123,4 @@ class SimpleMemory:
                         break
 
         return top_convs
+    

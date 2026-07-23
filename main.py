@@ -29,7 +29,25 @@ def main():
 
         # Step1：REASONING - Analyze user input
         print(f"\n[REASONING] Analyzing request: '{user_input}'")
+        
         agent_type = router.route(user_input)
+
+        preferred_agent = memory.get_preferred_agent()
+
+        # Use the saved preference as a simple tie-breaker.
+        # Only apply it when the router chose the general agent.
+        if preferred_agent and agent_type == "general":
+            preference_keywords = {
+                "coding": ["python", "code", "function", "script", "debug", "error", "program"],
+                "academic": ["paper", "research", "study", "theory", "citation", "literature"],
+                "humanize": ["rewrite", "polish", "essay", "paragraph", "improve", "sentence"],
+            }
+
+            if preferred_agent in preference_keywords:
+                lower_input = user_input.lower()
+                if any(keyword in lower_input for keyword in preference_keywords[preferred_agent]):
+                    agent_type = preferred_agent
+                    print(f"  (Preference override: using '{agent_type}' agent)")
 
         # Retrieve recent conversation relevant history for context
         relevant_history = memory.retrieve_relevant(user_input, top_k=3)
@@ -53,6 +71,16 @@ def main():
         # Step4：REFLECT
         print(f"[REFLECT] Running quality check...")
 
+        # Get model info first (for output)
+        model_used = result.get("model", "unknown")
+        source = result.get("source", "unknown")
+
+        # Print the result with model and source
+        print(f"AI ({source}: {model_used}): {response}")
+
+        # Save the conversation to memory
+        memory.save_conversation(user_input, response)
+
         # Run the reviewer only when the request is complex enough to justify an extra check.
         if should_review(user_input, agent_type, response):
             review_result = reviewer_agent(user_input, response, context=prompt_with_context)
@@ -70,22 +98,35 @@ def main():
                     result = general_agent(user_input, context=prompt_with_context)
 
                 response = result.get("content", response)
-
-        model_used = result.get("model", "unknown")
-        source = result.get("source", "unknown")
-
-        # Save the conversation to memory
-        memory.save_conversation(user_input, response)
-
-        # Print the result with model and source
-        print(f"AI ({source}: {model_used}): {response}")
+        
+            # Only ask for feedback on complex tasks
+            try:
+                feedback = input("\nWas this response helpful? (1-5, or press Enter to skip): ").strip()
+                if feedback and feedback.isdigit():
+                    satisfaction = int(feedback)
+                    if 1 <= satisfaction <= 5:
+                        memory.save_preference(agent_type, satisfaction)
+                        print(f"✓ Feedback recorded. Agent '{agent_type}' score updated.")
+            except:
+                pass
 
 def should_review(user_input, agent_type, response):
     """
     Determine if the AI's response should be reviewed.
+    Strategy: Review complex tasks to maintain quality.
     """
+    # For coding and academic tasks, check complexity level
     if agent_type in ["coding", "academic"]:
-        return True
+        # Only review if input is long (complex) or response is very long
+        input_length = len(user_input.split())
+        response_length = len(response.split())
+        
+        if input_length > 20:  # Complex coding/academic question
+            return True
+        if response_length > 150:  # Very long response
+            return True
+        
+        return False  # Simple coding/academic question - no review
 
     if len(user_input.split()) > 12:
         return True
