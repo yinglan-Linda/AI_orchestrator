@@ -28,7 +28,6 @@ class SimpleMemory:
         return {
             "preferred_agents": {},  # Format: {"coding": 5, "academic": 3, ...}
             "feedback_count": 0,     # Total feedback received
-            "preferred_style": "balanced"  # Options: "concise", "detailed", "balanced"
         }
 
     def save_conversation(self, user_input, agent_response):
@@ -63,6 +62,17 @@ class SimpleMemory:
         preferences_file = f"preferences_{self.user_id}.json"
         with open(preferences_file, 'w') as f:
             json.dump(self.preferences, f, indent=2)
+
+    def save_style_preference(self, style):
+        """Save user style preference."""
+        if style in self.preferences["style_scores"]:
+            self.preferences["style_scores"][style] += 1
+            self.preferences["preferred_style"] = style
+            
+            # Save preferences to file
+            preferences_file = f"preferences_{self.user_id}.json"
+            with open(preferences_file, 'w') as f:
+                json.dump(self.preferences, f, indent=2)
 
     def get_preferred_agent(self):
         """

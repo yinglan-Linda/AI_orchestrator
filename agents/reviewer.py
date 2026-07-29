@@ -30,7 +30,7 @@ def reviewer_agent(user_input, response, context=""):
         "verdict": "PASS" or "RETRY",
         "confidence": 0.0 to 1.0,
         "critique": "Brief evaluation (one sentence)",
-        "suggestion": "If RETRY, suggest one specific improvement. If PASS, write 'None'."
+        "suggestion": "If RETRY, suggest 2-3 specific improvements with concrete examples. If PASS, write 'None'."
     }}"""
 
     result = query_router(prompt, agent_type="general")

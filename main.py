@@ -118,9 +118,13 @@ def main():
         if should_review(user_input, agent_type, response):
             review_result = reviewer_agent(user_input, response, context=prompt_with_context)
             review_text = review_result.get("content", "").strip().upper()
+            logger.info(f"[REVIEWER] Verdict: {review_text}, Confidence: {review_result.get('confidence', 'N/A')}")
 
             # If the reviewer requests a retry, regenerate the response once using the same agent.
             if review_text == "RETRY":
+                logger.info(f"[REVIEWER] Critique: {review_result.get('critique', 'N/A')}") # add result to log
+                logger.info(f"[REVIEWER] Suggestion: {review_result.get('suggestion', 'N/A')}") # add result to log
+
                 critique = review_result.get("critique", "")
                 suggestion = review_result.get("suggestion", "")
 
@@ -156,17 +160,19 @@ def should_review(user_input, agent_type, response):
         input_length = len(user_input.split())
         response_length = len(response.split())
         
-        if input_length > 20:  # Complex coding/academic question
+        # Only review if input is very long (complex) or response is very long
+        if input_length > 50:  # Complex coding/academic question
             return True
-        if response_length > 150:  # Very long response
+        if response_length > 300:  # Very long response
             return True
         
         return False  # Simple coding/academic question - no review
 
-    if len(user_input.split()) > 12:
+    # General tasks: only review if very complex
+    if len(user_input.split()) > 25:
         return True
 
-    if len(response.split()) > 100:
+    if len(response.split()) > 200:
         return True
 
     return False
