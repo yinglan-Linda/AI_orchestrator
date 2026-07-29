@@ -15,6 +15,19 @@ from agents.academic_agent import academic_agent
 from agents.humanize_agent import humanize_agent
 from agents.general_agent import general_agent
 from agents.reviewer import reviewer_agent
+from agents.rag import search_knowledge
+
+import logging
+from datetime import datetime
+ 
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s',
+    filename=f'orchestrator_{datetime.now().strftime("%Y%m%d")}.log',
+    filemode='a'
+)
+logger = logging.getLogger(__name__)
 
 def main():
     # Entry point for the AI Orchestrator.
@@ -28,10 +41,18 @@ def main():
             break
 
         # Step1：REASONING - Analyze user input
-        print(f"\n[REASONING] Analyzing request: '{user_input}'")
+        logger.info(f"[REASONING] Analyzing request: '{user_input}'")
+
+        # Build a simple RAG context
+        knowledge_chunks = search_knowledge(user_input, file_path="Notebook.md", top_k=3)
+
+        # Add RAG context to the conversation
+        if knowledge_chunks:
+            logger.info(f"[RAG] Found {len(knowledge_chunks)} relevant knowledge chunks")
+        else:
+            logger.info("[RAG] No relevant knowledge found")
         
         agent_type = router.route(user_input)
-
         preferred_agent = memory.get_preferred_agent()
 
         # Use the saved preference as a simple tie-breaker.
@@ -52,7 +73,19 @@ def main():
         # Retrieve recent conversation relevant history for context
         relevant_history = memory.retrieve_relevant(user_input, top_k=3)
         context = ""
-        if relevant_history:
+
+        if knowledge_chunks and relevant_history:
+            knowledge_text = "\n\n".join(knowledge_chunks)
+            context = "\n".join([f"User: {h['user']}\nAI: {h['agent']}" for h in relevant_history])
+            prompt_with_context = (
+                f"Relevant knowledge:\n{knowledge_text}\n\n"
+                f"Relevant past conversation:\n{context}\n\n"
+                f"Current user: {user_input}"
+            )
+        elif knowledge_chunks:
+            knowledge_text = "\n\n".join(knowledge_chunks)
+            prompt_with_context = f"Relevant knowledge:\n{knowledge_text}\n\nCurrent user: {user_input}"
+        elif relevant_history:
             context = "\n".join([f"User: {h['user']}\nAI: {h['agent']}" for h in relevant_history])
             prompt_with_context = f"Relevant past conversation:\n{context}\n\nCurrent user: {user_input}"
         else:
@@ -62,14 +95,14 @@ def main():
         result = query_router(prompt_with_context, agent_type)
 
         # Step2：ACTION - Call the agent
-        print(f"[ACTION] Calling {agent_type}_agent with context...")
+        logger.info(f"[ACTION] Calling {agent_type}_agent with context...")
         response = result.get("content", "no response")
 
         # Step3：OBSERVATION 
-        print(f"[OBSERVATION] Generated {len(response.split())} words")
+        logger.info(f"[OBSERVATION] Generated {len(response.split())} words")
 
         # Step4：REFLECT
-        print(f"[REFLECT] Running quality check...")
+        logger.info(f"[REFLECT] Running quality check...")
 
         # Get model info first (for output)
         model_used = result.get("model", "unknown")
@@ -88,15 +121,17 @@ def main():
 
             # If the reviewer requests a retry, regenerate the response once using the same agent.
             if review_text == "RETRY":
-                if agent_type == "coding":
-                    result = coding_agent(user_input, context=prompt_with_context)
-                elif agent_type == "academic":
-                    result = academic_agent(user_input, context=prompt_with_context)
-                elif agent_type == "humanize":
-                    result = humanize_agent(user_input, context=prompt_with_context)
-                else:
-                    result = general_agent(user_input, context=prompt_with_context)
+                critique = review_result.get("critique", "")
+                suggestion = review_result.get("suggestion", "")
 
+                retry_prompt = (
+                    f"{prompt_with_context}\n\n"
+                    f"Please improve the answer using this reviewer feedback:\n"
+                    f"Critique: {critique}\n"
+                    f"Suggestion: {suggestion}"
+                )
+
+                result = query_router(retry_prompt, agent_type)
                 response = result.get("content", response)
         
             # Only ask for feedback on complex tasks
