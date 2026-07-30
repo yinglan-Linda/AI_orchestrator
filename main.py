@@ -29,153 +29,161 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-def main():
-    # Entry point for the AI Orchestrator.
-    memory = SimpleMemory()
-    router = SimpleRouter()
-
-    print("AI Orchestrator Started (type 'exit' to quit)")
-    while True:
-        user_input = input("\nYou: ")
-        if user_input.lower() == 'exit':
-            break
-
-        # Step1：REASONING - Analyze user input
-        logger.info(f"[REASONING] Analyzing request: '{user_input}'")
-
-        # Build a simple RAG context
-        knowledge_chunks = search_knowledge(user_input, file_path="Notebook.md", top_k=3)
-
-        # Add RAG context to the conversation
-        if knowledge_chunks:
-            logger.info(f"[RAG] Found {len(knowledge_chunks)} relevant knowledge chunks")
-        else:
-            logger.info("[RAG] No relevant knowledge found")
-        
-        agent_type = router.route(user_input)
-        preferred_agent = memory.get_preferred_agent()
-
-        # Use the saved preference as a simple tie-breaker.
-        # Only apply it when the router chose the general agent.
-        if preferred_agent and agent_type == "general":
-            preference_keywords = {
-                "coding": ["python", "code", "function", "script", "debug", "error", "program"],
-                "academic": ["paper", "research", "study", "theory", "citation", "literature"],
-                "humanize": ["rewrite", "polish", "essay", "paragraph", "improve", "sentence"],
-            }
-
-            if preferred_agent in preference_keywords:
-                lower_input = user_input.lower()
-                if any(keyword in lower_input for keyword in preference_keywords[preferred_agent]):
-                    agent_type = preferred_agent
-                    print(f"  (Preference override: using '{agent_type}' agent)")
-
-        # Retrieve recent conversation relevant history for context
-        relevant_history = memory.retrieve_relevant(user_input, top_k=3)
-        context = ""
-
+class Orchestrator:
+    """Main orchestrator class that manages the AI agent workflow."""
+    
+    def __init__(self, user_id="default_user"):
+        """Initialize orchestrator with memory, router, and logger."""
+        self.memory = SimpleMemory()
+        self.router = SimpleRouter()
+        self.logger = logger
+        self.preference_keywords = {
+            "coding": ["python", "code", "function", "script", "debug", "error", "program"],
+            "academic": ["paper", "research", "study", "theory", "citation", "literature"],
+            "humanize": ["rewrite", "polish", "essay", "paragraph", "improve", "sentence"],
+        }
+    
+    def _build_prompt_with_context(self, user_input, knowledge_chunks, relevant_history):
+        """Build prompt with RAG knowledge and conversation history."""
         if knowledge_chunks and relevant_history:
             knowledge_text = "\n\n".join(knowledge_chunks)
             context = "\n".join([f"User: {h['user']}\nAI: {h['agent']}" for h in relevant_history])
-            prompt_with_context = (
+            return (
                 f"Relevant knowledge:\n{knowledge_text}\n\n"
                 f"Relevant past conversation:\n{context}\n\n"
                 f"Current user: {user_input}"
             )
         elif knowledge_chunks:
             knowledge_text = "\n\n".join(knowledge_chunks)
-            prompt_with_context = f"Relevant knowledge:\n{knowledge_text}\n\nCurrent user: {user_input}"
+            return f"Relevant knowledge:\n{knowledge_text}\n\nCurrent user: {user_input}"
         elif relevant_history:
             context = "\n".join([f"User: {h['user']}\nAI: {h['agent']}" for h in relevant_history])
-            prompt_with_context = f"Relevant past conversation:\n{context}\n\nCurrent user: {user_input}"
+            return f"Relevant past conversation:\n{context}\n\nCurrent user: {user_input}"
         else:
-            prompt_with_context = user_input
-
-        # Call the model once and get the full response info
+            return user_input
+    
+    def _apply_preference_override(self, user_input, agent_type):
+        """Apply user preference as a tie-breaker for agent selection."""
+        preferred_agent = self.memory.get_preferred_agent()
+        if preferred_agent and agent_type == "general":
+            if preferred_agent in self.preference_keywords:
+                lower_input = user_input.lower()
+                if any(keyword in lower_input for keyword in self.preference_keywords[preferred_agent]):
+                    print(f"  (Preference override: using '{preferred_agent}' agent)")
+                    return preferred_agent
+        return agent_type
+    
+    def _should_review(self, user_input, agent_type, response):
+        """Determine if the AI's response should be reviewed."""
+        if agent_type in ["coding", "academic"]:
+            input_length = len(user_input.split())
+            response_length = len(response.split())
+            if input_length > 50 or response_length > 300:
+                return True
+            return False
+        
+        if len(user_input.split()) > 25 or len(response.split()) > 200:
+            return True
+        return False
+    
+    def _handle_review(self, user_input, response, agent_type, prompt_with_context):
+        """Handle reviewer logic including retry if needed."""
+        review_result = reviewer_agent(user_input, response, context=prompt_with_context)
+        review_text = review_result.get("content", "").strip().upper()
+        self.logger.info(f"[REVIEWER] Verdict: {review_text}, Confidence: {review_result.get('confidence', 'N/A')}")
+        
+        if review_text == "RETRY":
+            self.logger.info(f"[REVIEWER] Critique: {review_result.get('critique', 'N/A')}")
+            self.logger.info(f"[REVIEWER] Suggestion: {review_result.get('suggestion', 'N/A')}")
+            
+            critique = review_result.get("critique", "")
+            suggestion = review_result.get("suggestion", "")
+            
+            retry_prompt = (
+                f"{prompt_with_context}\n\n"
+                f"Please improve the answer using this reviewer feedback:\n"
+                f"Critique: {critique}\n"
+                f"Suggestion: {suggestion}"
+            )
+            
+            result = query_router(retry_prompt, agent_type)
+            return result.get("content", response)
+        
+        return response
+    
+    def _collect_feedback(self, user_input, agent_type):
+        """Collect user feedback for preference learning."""
+        try:
+            feedback = input("\nWas this response helpful? (1-5, or press Enter to skip): ").strip()
+            if feedback and feedback.isdigit():
+                satisfaction = int(feedback)
+                if 1 <= satisfaction <= 5:
+                    self.memory.save_preference(agent_type, satisfaction)
+                    print(f"✓ Feedback recorded. Agent '{agent_type}' score updated.")
+        except:
+            pass
+    
+    def process_single_turn(self, user_input):
+        """Process a single user interaction turn."""
+        # Step1: REASONING - Analyze user input
+        self.logger.info(f"[REASONING] Analyzing request: '{user_input}'")
+        
+        # Build RAG context
+        knowledge_chunks = search_knowledge(user_input, file_path="Notebook.md", top_k=3)
+        if knowledge_chunks:
+            self.logger.info(f"[RAG] Found {len(knowledge_chunks)} relevant knowledge chunks")
+        else:
+            self.logger.info("[RAG] No relevant knowledge found")
+        
+        # Route to appropriate agent
+        agent_type = self.router.route(user_input)
+        agent_type = self._apply_preference_override(user_input, agent_type)
+        
+        # Retrieve relevant history
+        relevant_history = self.memory.retrieve_relevant(user_input, top_k=3)
+        
+        # Build prompt with context
+        prompt_with_context = self._build_prompt_with_context(user_input, knowledge_chunks, relevant_history)
+        
+        # Call the model
         result = query_router(prompt_with_context, agent_type)
-
-        # Step2：ACTION - Call the agent
-        logger.info(f"[ACTION] Calling {agent_type}_agent with context...")
+        
+        # Step2: ACTION - Call the agent
+        self.logger.info(f"[ACTION] Calling {agent_type}_agent with context...")
         response = result.get("content", "no response")
-
-        # Step3：OBSERVATION 
-        logger.info(f"[OBSERVATION] Generated {len(response.split())} words")
-
-        # Step4：REFLECT
-        logger.info(f"[REFLECT] Running quality check...")
-
-        # Get model info first (for output)
+        
+        # Step3: OBSERVATION
+        self.logger.info(f"[OBSERVATION] Generated {len(response.split())} words")
+        
+        # Step4: REFLECT
+        self.logger.info(f"[REFLECT] Running quality check...")
+        
+        # Print result
         model_used = result.get("model", "unknown")
         source = result.get("source", "unknown")
-
-        # Print the result with model and source
         print(f"AI ({source}: {model_used}): {response}")
-
-        # Save the conversation to memory
-        memory.save_conversation(user_input, response)
-
-        # Run the reviewer only when the request is complex enough to justify an extra check.
-        if should_review(user_input, agent_type, response):
-            review_result = reviewer_agent(user_input, response, context=prompt_with_context)
-            review_text = review_result.get("content", "").strip().upper()
-            logger.info(f"[REVIEWER] Verdict: {review_text}, Confidence: {review_result.get('confidence', 'N/A')}")
-
-            # If the reviewer requests a retry, regenerate the response once using the same agent.
-            if review_text == "RETRY":
-                logger.info(f"[REVIEWER] Critique: {review_result.get('critique', 'N/A')}") # add result to log
-                logger.info(f"[REVIEWER] Suggestion: {review_result.get('suggestion', 'N/A')}") # add result to log
-
-                critique = review_result.get("critique", "")
-                suggestion = review_result.get("suggestion", "")
-
-                retry_prompt = (
-                    f"{prompt_with_context}\n\n"
-                    f"Please improve the answer using this reviewer feedback:\n"
-                    f"Critique: {critique}\n"
-                    f"Suggestion: {suggestion}"
-                )
-
-                result = query_router(retry_prompt, agent_type)
-                response = result.get("content", response)
         
-            # Only ask for feedback on complex tasks
-            try:
-                feedback = input("\nWas this response helpful? (1-5, or press Enter to skip): ").strip()
-                if feedback and feedback.isdigit():
-                    satisfaction = int(feedback)
-                    if 1 <= satisfaction <= 5:
-                        memory.save_preference(agent_type, satisfaction)
-                        print(f"✓ Feedback recorded. Agent '{agent_type}' score updated.")
-            except:
-                pass
-
-def should_review(user_input, agent_type, response):
-    """
-    Determine if the AI's response should be reviewed.
-    Strategy: Review complex tasks to maintain quality.
-    """
-    # For coding and academic tasks, check complexity level
-    if agent_type in ["coding", "academic"]:
-        # Only review if input is long (complex) or response is very long
-        input_length = len(user_input.split())
-        response_length = len(response.split())
+        # Save conversation
+        self.memory.save_conversation(user_input, response)
         
-        # Only review if input is very long (complex) or response is very long
-        if input_length > 50:  # Complex coding/academic question
-            return True
-        if response_length > 300:  # Very long response
-            return True
-        
-        return False  # Simple coding/academic question - no review
+        # Run reviewer if needed
+        if self._should_review(user_input, agent_type, response):
+            response = self._handle_review(user_input, response, agent_type, prompt_with_context)
+            self._collect_feedback(user_input, agent_type)
+    
+    def run(self):
+        """Main run loop for the orchestrator."""
+        print("AI Orchestrator Started (type 'exit' to quit)")
+        while True:
+            user_input = input("\nYou: ")
+            if user_input.lower() == 'exit':
+                break
+            self.process_single_turn(user_input)
 
-    # General tasks: only review if very complex
-    if len(user_input.split()) > 25:
-        return True
-
-    if len(response.split()) > 200:
-        return True
-
-    return False
+def main():
+    """Entry point for the AI Orchestrator."""
+    orchestrator = Orchestrator()
+    orchestrator.run()
 
 if __name__ == "__main__":
     main()
