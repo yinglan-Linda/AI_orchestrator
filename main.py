@@ -16,6 +16,7 @@ from agents.humanize_agent import humanize_agent
 from agents.general_agent import general_agent
 from agents.reviewer import reviewer_agent
 from agents.rag import search_knowledge
+from config.config import config
 
 import logging
 from datetime import datetime
@@ -37,11 +38,10 @@ class Orchestrator:
         self.memory = SimpleMemory()
         self.router = SimpleRouter()
         self.logger = logger
-        self.preference_keywords = {
-            "coding": ["python", "code", "function", "script", "debug", "error", "program"],
-            "academic": ["paper", "research", "study", "theory", "citation", "literature"],
-            "humanize": ["rewrite", "polish", "essay", "paragraph", "improve", "sentence"],
-        }
+        # Load from config
+        self.preference_keywords = config.get("preferences.keywords", {})
+        self.rag_config = config.get_section("rag")
+        self.reviewer_thresholds = config.get("reviewer.thresholds", {})
     
     def _build_prompt_with_context(self, user_input, knowledge_chunks, relevant_history):
         """Build prompt with RAG knowledge and conversation history."""
@@ -75,16 +75,15 @@ class Orchestrator:
     
     def _should_review(self, user_input, agent_type, response):
         """Determine if the AI's response should be reviewed."""
-        if agent_type in ["coding", "academic"]:
-            input_length = len(user_input.split())
-            response_length = len(response.split())
-            if input_length > 50 or response_length > 300:
-                return True
-            return False
+        thresholds = self.reviewer_thresholds.get(agent_type, self.reviewer_thresholds.get("general", {}))
         
-        if len(user_input.split()) > 25 or len(response.split()) > 200:
-            return True
-        return False
+        input_length = len(user_input.split())
+        response_length = len(response.split())
+        
+        input_threshold = thresholds.get("input_length", 25)
+        response_threshold = thresholds.get("response_length", 200)
+        
+        return input_length > input_threshold or response_length > response_threshold
     
     def _handle_review(self, user_input, response, agent_type, prompt_with_context):
         """Handle reviewer logic including retry if needed."""
@@ -128,12 +127,12 @@ class Orchestrator:
         # Step1: REASONING - Analyze user input
         self.logger.info(f"[REASONING] Analyzing request: '{user_input}'")
         
-        # Build RAG context
-        knowledge_chunks = search_knowledge(user_input, file_path="Notebook.md", top_k=3)
-        if knowledge_chunks:
-            self.logger.info(f"[RAG] Found {len(knowledge_chunks)} relevant knowledge chunks")
-        else:
-            self.logger.info("[RAG] No relevant knowledge found")
+        # Use config for RAG
+        knowledge_chunks = search_knowledge(
+            user_input, 
+            file_path=self.rag_config.get("knowledge_file", "Notebook.md"),
+            top_k=self.rag_config.get("top_k", 3)
+        )
         
         # Route to appropriate agent
         agent_type = self.router.route(user_input)

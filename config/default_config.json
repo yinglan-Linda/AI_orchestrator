@@ -1,0 +1,42 @@
+{
+  "openrouter": {
+    "url": "https://openrouter.ai/api/v1/chat/completions",
+    "retries": 2,
+    "timeout": 30
+  },
+  "ollama": {
+    "base_url": "http://localhost:11434",
+    "model": "qwen2.5:0.5b",
+    "timeout": 60,
+    "num_predict": 512
+  },
+  "model_routing": {
+    "coding": {"model": "openrouter/free", "max_tokens": 1024},
+    "academic": {"model": "openrouter/free", "max_tokens": 2048},
+    "humanize": {"model": "openrouter/free", "max_tokens": 512},
+    "general": {"model": "openrouter/free", "max_tokens": 768}
+  },
+  "rag": {
+    "knowledge_file": "Notebook.md",
+    "top_k": 3
+  },
+  "reviewer": {
+    "thresholds": {
+      "coding": {"input_length": 50, "response_length": 300},
+      "academic": {"input_length": 50, "response_length": 300},
+      "general": {"input_length": 25, "response_length": 200}
+    }
+  },
+  "preferences": {
+    "keywords": {
+      "coding": ["python", "code", "function", "script", "debug", "error", "program"],
+      "academic": ["paper", "research", "study", "theory", "citation", "literature"],
+      "humanize": ["rewrite", "polish", "essay", "paragraph", "improve", "sentence"]
+    }
+  },
+  "logging": {
+    "level": "INFO",
+    "format": "%(asctime)s - %(levelname)s - %(message)s",
+    "filename_pattern": "orchestrator_%Y%m%d.log"
+  }
+}

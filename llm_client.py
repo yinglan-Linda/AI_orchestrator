@@ -5,21 +5,15 @@ import time
 import logging
 from pathlib import Path
 from dotenv import load_dotenv
+from config.config import config
 # load environment variables from .env file first
 load_dotenv(dotenv_path=Path(__file__).resolve().parent / ".env")
 logger = logging.getLogger(__name__)
 
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
-OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-
-OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-
-MODEL_ROUTING = {
-    "coding":  {"model": "openrouter/free", "max_tokens": 1024},
-    "academic": {"model": "openrouter/free", "max_tokens": 2048},
-    "humanize": {"model": "openrouter/free", "max_tokens": 512},
-    "general": {"model": "openrouter/free", "max_tokens": 768},
-}
+OPENROUTER_API_KEY = config.get("openrouter.api_key")
+OPENROUTER_URL = config.get("openrouter.url")
+MODEL_ROUTING = config.get_section("model_routing")
+OLLAMA_BASE_URL = config.get("ollama.base_url")
 
 def calculate_dynamic_max_tokens(prompt, base_max_tokens):
     input_length = len(prompt.split())
@@ -32,12 +26,15 @@ def calculate_dynamic_max_tokens(prompt, base_max_tokens):
 
 def fallback_to_ollama(prompt):
     """Fallback to local Ollama model if OpenRouter fails."""
-    local_model = "qwen2.5:0.5b"
+    local_model = config.get("ollama.model", "qwen2.5:0.5b")
+    response = requests.post(f"{OLLAMA_BASE_URL}/api/generate", json=payload, timeout=timeout)
+    num_predict = config.get("ollama.num_predict", 512)
+    
     payload = {
         "model": local_model,
         "prompt": prompt,
         "stream": False,
-        "options": {"num_predict": 512}
+        "options": {"num_predict": num_predict}
     }
     try:
         response = requests.post(f"{OLLAMA_BASE_URL}/api/generate", json=payload, timeout=60)
