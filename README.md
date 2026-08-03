@@ -10,6 +10,31 @@ This is a lightweight, local-first `AI Orchestrator` prototype that demonstrates
 *   **Reviewer**: Structured quality control that can trigger response regeneration with specific feedback.
 *   **Logging**: Comprehensive run logging for debugging and observability.
 
+## Workflow
+
+                User
+                  │
+                  ▼
+          Intent Analyzer
+                  │
+        ┌─────────┴─────────┐
+        ▼                   ▼
+ Need Tool?             Need Memory?
+        │                   │
+      Yes                  Yes
+        ▼                   ▼
+ Tool Executor         RAG Retriever
+        │                   │
+        └─────────┬─────────┘
+                  ▼
+              Planner
+                  ▼
+                 LLM
+                  ▼
+             Goal Checker
+                  ▼
+            finish → stop
+
 ## Requirements
 *   Python 3.10+
 *   OpenRouter API key (primary model provider)
