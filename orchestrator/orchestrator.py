@@ -1,4 +1,5 @@
 from retrieval.context_builder import ContextBuilder
+from intent.intent_analyzer import IntentAnalyzer
 from retrieval.rag import search_knowledge
 from review.reviewer import Reviewer
 from memory.memory import SimpleMemory
@@ -15,6 +16,7 @@ class Orchestrator:
         """Initialize orchestrator with memory, router, and logger."""
         self.memory = SimpleMemory()
         self.router = SimpleRouter()
+        self.intent_analyzer = IntentAnalyzer()
         self.logger = logging.getLogger(__name__) 
         # Load from config
         self.preference_keywords = config.get("preferences.keywords", {})
@@ -87,16 +89,28 @@ class Orchestrator:
         # Step1: REASONING - Analyze user input
         self.logger.info(f"[REASONING] Analyzing request: '{user_input}'")
         
-        # Use config for RAG
-        knowledge_chunks = search_knowledge(
-            user_input, 
-            file_path=self.rag_config.get("knowledge_file", "Notebook.md"),
-            top_k=self.rag_config.get("top_k", 3)
-        )
+        # Analyze intent
+        intent_result = self.intent_analyzer.analyze(user_input)
+        self.logger.info(f"[INTENT] {intent_result['primary_intent']} (confidence: {intent_result['confidence']:.2f})")
         
-        # Route to appropriate agent
-        agent_type = self.router.route(user_input)
+        # Conditional RAG based on intent analysis
+        knowledge_chunks = []
+        if intent_result['needs_rag']:
+            knowledge_chunks = search_knowledge(
+                user_input, 
+                file_path=self.rag_config.get("knowledge_file", "Notebook.md"),
+                top_k=self.rag_config.get("top_k", 3)
+            )
+            self.logger.info(f"[RAG] Retrieved {len(knowledge_chunks)} knowledge chunks")
+        
+        # Route to appropriate agent (use intent-based suggestion as hint)
+        suggested_agent = self.intent_analyzer.get_suggested_agent(intent_result)
+        agent_type = self.router.route(user_input, suggested_agent)
         agent_type = self._apply_preference_override(user_input, agent_type)
+        
+        # Log agent selection
+        if agent_type != suggested_agent:
+            self.logger.info(f"[ROUTER] Overrode intent suggestion: {suggested_agent} -> {agent_type}")
         
         # Retrieve relevant history
         relevant_history = self.memory.retrieve_relevant(user_input, top_k=3)
