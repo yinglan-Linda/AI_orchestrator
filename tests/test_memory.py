@@ -77,3 +77,21 @@ def test_memory_retrieve_relevant():
     # Cleanup
     if os.path.exists(memory.memory_file):
         os.remove(memory.memory_file)
+
+def test_memory_save_style_preference():
+    """Test saving user style preference."""
+    import uuid
+    unique_id = str(uuid.uuid4())
+    memory = SimpleMemory(user_id=f"test_user_{unique_id}")
+
+    memory.save_style_preference("concise")
+
+    assert memory.preferences["style_scores"]["concise"] == 1
+    assert memory.preferences["preferred_style"] == "concise"
+
+    # Cleanup
+    pref_file = f"preferences_{memory.user_id}.json"
+    if os.path.exists(pref_file):
+        os.remove(pref_file)
+    if os.path.exists(memory.memory_file):
+        os.remove(memory.memory_file)

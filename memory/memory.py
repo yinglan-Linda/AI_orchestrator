@@ -20,15 +20,23 @@ class SimpleMemory:
     def _load_preferences(self):
         """Load user preferences from preferences file"""
         preferences_file = f"preferences_{self.user_id}.json"
+
         if os.path.exists(preferences_file):
             with open(preferences_file, 'r') as f:
-                return json.load(f)
+                preferences = json.load(f)
+        else:
+            preferences = {
+                "preferred_agents": {},
+                "feedback_count": 0,
+            }
         
-        # Default preferences structure
-        return {
-            "preferred_agents": {},  # Format: {"coding": 5, "academic": 3, ...}
-            "feedback_count": 0,     # Total feedback received
-        }
+        # Ensure older preference files still have the latest fields.
+        preferences.setdefault("preferred_agents", {})
+        preferences.setdefault("feedback_count", 0)
+        preferences.setdefault("style_scores", {})
+        preferences.setdefault("preferred_style", None)
+
+        return preferences
 
     def save_conversation(self, user_input, agent_response):
         """Save a user-agent exchange to the memory."""
@@ -65,14 +73,16 @@ class SimpleMemory:
 
     def save_style_preference(self, style):
         """Save user style preference."""
-        if style in self.preferences["style_scores"]:
-            self.preferences["style_scores"][style] += 1
-            self.preferences["preferred_style"] = style
+        if style not in self.preferences["style_scores"]:
+            self.preferences["style_scores"][style] = 0
+
+        self.preferences["style_scores"][style] += 1
+        self.preferences["preferred_style"] = style
             
-            # Save preferences to file
-            preferences_file = f"preferences_{self.user_id}.json"
-            with open(preferences_file, 'w') as f:
-                json.dump(self.preferences, f, indent=2)
+        # Save preferences to file
+        preferences_file = f"preferences_{self.user_id}.json"
+        with open(preferences_file, 'w') as f:
+            json.dump(self.preferences, f, indent=2)
 
     def get_preferred_agent(self):
         """

@@ -14,7 +14,7 @@ class Orchestrator:
     
     def __init__(self, user_id="default_user"):
         """Initialize orchestrator with memory, router, and logger."""
-        self.memory = SimpleMemory()
+        self.memory = SimpleMemory(user_id=user_id)
         self.router = SimpleRouter()
         self.intent_analyzer = IntentAnalyzer()
         self.logger = logging.getLogger(__name__) 
@@ -130,6 +130,11 @@ class Orchestrator:
         
         # Step4: REFLECT
         self.logger.info(f"[REFLECT] Running quality check...")
+
+        # Run reviewer if needed
+        if self._should_review(user_input, agent_type, response):
+            response = self._handle_review(user_input, response, agent_type, prompt_with_context)
+            self._collect_feedback(user_input, agent_type)
         
         # Print result
         model_used = result.get("model", "unknown")
@@ -138,11 +143,6 @@ class Orchestrator:
         
         # Save conversation
         self.memory.save_conversation(user_input, response)
-        
-        # Run reviewer if needed
-        if self._should_review(user_input, agent_type, response):
-            response = self._handle_review(user_input, response, agent_type, prompt_with_context)
-            self._collect_feedback(user_input, agent_type)
     
     def run(self):
         """Main run loop for the orchestrator."""
