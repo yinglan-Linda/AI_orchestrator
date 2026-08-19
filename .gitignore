@@ -54,5 +54,4 @@ dmypy.json
 *.sqlite3
 
 # local development files
-HANDOFF.md
 Notebook.md
