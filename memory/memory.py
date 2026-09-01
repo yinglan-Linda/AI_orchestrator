@@ -1,7 +1,10 @@
 import json
 import os
 import re
+import logging
 from datetime import datetime
+
+logger = logging.getLogger(__name__)
 
 class SimpleMemory:
     """Simple memory module using a JSON file to store conversation history."""
@@ -48,6 +51,7 @@ class SimpleMemory:
         })
         with open(self.memory_file, 'w') as f:
             json.dump(self.conversations, f, indent=2)
+        logger.info("[MEMORY] Saved conversation for user '%s'.", self.user_id)
 
     def save_preference(self, agent_type, satisfaction_level):
         """
@@ -71,6 +75,7 @@ class SimpleMemory:
         preferences_file = f"preferences_{self.user_id}.json"
         with open(preferences_file, 'w') as f:
             json.dump(self.preferences, f, indent=2)
+        logger.info("[MEMORY] Saved agent preference for user '%s'.", self.user_id)
 
     def save_style_preference(self, style):
         """Save user style preference."""
@@ -84,6 +89,7 @@ class SimpleMemory:
         preferences_file = f"preferences_{self.user_id}.json"
         with open(preferences_file, 'w') as f:
             json.dump(self.preferences, f, indent=2)
+        logger.info("[MEMORY] Saved style preference for user '%s'.", self.user_id)
 
     def get_preferred_agent(self):
         """
@@ -108,6 +114,7 @@ class SimpleMemory:
         User messages are weighted higher than agent responses.
         """
         if not self.conversations:
+            logger.info("[MEMORY] No conversation history available for retrieval.")
             return []
 
         # simplified query: split by non-word characters
@@ -115,19 +122,24 @@ class SimpleMemory:
         
 
         if not query_words:
+            logger.info("[MEMORY] Empty query words. Returning recent history.")
             return self.get_recent_history(top_k)
 
         # calculate a match score for each record (the number of overlapping words with the query)
         scored = []
-        for conv in self.conversations:
+        total_conversations = len(self.conversations)
+
+        for index, conv in enumerate(self.conversations):
             user_text = conv.get('user', '').lower()
             agent_text = conv.get('agent', '').lower()
 
             user_match_count = sum(1 for word in query_words if word in user_text)
             agent_match_count = sum(1 for word in query_words if word in agent_text)
             # calculate the number of matching words
-            score = user_match_count * 2 + agent_match_count
-            if score > 0:
+            relevance_score = user_match_count * 2 + agent_match_count
+            recency_bonus = (index + 1) / total_conversations * 0.1
+            score = relevance_score + recency_bonus
+            if relevance_score > 0:
                 scored.append((score, conv))
 
         # sort by match score in descending order and take top_k
@@ -145,5 +157,6 @@ class SimpleMemory:
                     if len(top_convs) >= top_k:
                         break
 
+        logger.info("[MEMORY] Retrieved %s relevant conversations.", len(top_convs))
         return top_convs
     

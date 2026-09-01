@@ -6,7 +6,7 @@ This is a lightweight, local-first `AI Orchestrator` prototype that demonstrates
 *   **Intent Analyzer**: Analyzes user intent to optimize agent selection and conditional RAG triggering
 *   **Router**: A keyword-based dispatcher that intelligently routes user queries to the most relevant expert agent (e.g., Coding, Academic, Humanization, General), with intent-based suggestions
 *   **Expert Agents**: Specialized roles that use different system prompts to guide LLMs to perform distinct tasks.
-*   **Memory Module**: A JSON-based persistent storage for conversation history and user preferences, enabling context retention and personalized routing.
+*   **Memory Module**: A JSON-based persistent memory layer for user-specific conversation history, agent preferences, style preferences, and relevant history retrieval.
 *   **RAG Layer**: Conditional knowledge retrieval based on intent analysis, retrieving from local files (e.g., Notebook.md) to enhance responses with domain knowledge.
 *   **Reviewer**: Structured quality control that can trigger response regeneration with specific feedback.
 *   **Configuration Management**: Centralized JSON-based configuration with environment variable support.
@@ -68,7 +68,7 @@ Create a `.env` file in the project root and add your OpenRouter API key:
 Optional: Configure Ollama base URL (default is `http://localhost:11434`):
 `OLLAMA_BASE_URL=http://localhost:11434`
 
-Configuration can also be managed through [config/default_config.json](config/default_config.json)for settings like RAG parameters, reviewer thresholds, and agent preferences.
+Configuration can also be managed through [config/default_config.json](config/default_config.json) for settings like RAG parameters, reviewer thresholds, and agent preferences.
 
 ## Quick Start
 1.  Clone this repository.
@@ -85,31 +85,47 @@ This project demonstrates a clean separation of concerns between orchestration (
 
 **ReAct Loop**: The orchestrator follows a clear Reasoning-Action-Observation-Reflection cycle with explicit logging at each step.
 
-## Current Status (Phase 1.7 - Memory Improvement)
+## Memory Layer
 
-The project has completed the Phase 1.6 intent analysis milestone and is now improving the memory layer.
+The memory layer is intentionally simple and local-first. It stores conversation history and user preferences in JSON files, making the behavior easy to inspect while learning how memory affects orchestration.
+
+Current memory capabilities:
+- User-specific memory files through `user_id`
+- Conversation history storage
+- Agent preference tracking based on user feedback
+- Style preference tracking
+- Relevant history retrieval with weighted keyword scoring
+- A small recency bonus so newer matching conversations can rank slightly higher
+- Simple logging for memory save and retrieval actions
+
+Memory is used in two important places:
+- Before generation: relevant past conversations are retrieved and added to the prompt.
+- After generation: the final response is saved, including any reviewer-improved version.
+
+## Current Status (Phase 1.7 - Memory Improvement Completed)
+
+The project has completed Phase 1.7, focused on making the memory layer more reliable, inspectable, and useful for orchestration.
 
 Completed:
 - Intent analysis for optimized agent selection
 - Conditional RAG based on request complexity and knowledge needs
 - Modular orchestration with separated router, retrieval, review, memory, and config modules
 - JSON-based persistent conversation memory
-- Basic user preference tracking
+- User-specific memory files through `user_id`
+- Agent preference tracking
+- Style preference tracking with backward-compatible preference loading
+- Relevant history retrieval with weighted keyword scoring
+- Small recency bonus for newer matching conversations
 - Reviewer loop with retry support
 - Final reviewed responses are saved to memory
-- User-specific memory files through `user_id`
 - Pytest-based unit and integration tests
 
-Currently improving:
-- Memory schema reliability
-- Preference memory structure
-- Relevant history retrieval quality
-- Test coverage for memory behavior
+The project is ready for the next phase.
 
 ## Future Roadmap (Phase 2)
 *   **User Interface**: Implement Streamlit-based web interface for better user experience
 *   **Semantic Search**: Implement embeddings-based retrieval for improved RAG accuracy
 *   **Enhanced Testing**: Add more comprehensive integration tests and coverage metrics
-*   **Advanced Memory**: Implement more sophisticated preference learning and context management
+*   **Advanced Memory**: Explore long-term memory summarization, semantic memory retrieval, and richer preference learning
 *   **Multi-step Planning**: Consider LangGraph integration for complex multi-agent workflows
 *   **Additional Models**: Support for additional model providers and fine-tuning options

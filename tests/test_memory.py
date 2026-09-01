@@ -67,11 +67,11 @@ def test_memory_retrieve_relevant():
     unique_id = str(uuid.uuid4())
     memory = SimpleMemory(user_id=f"test_user_{unique_id}")
 
-    memory.save_conversation("How can I improve memory retrieval?", "You can adjust the scoring function.")
-    memory.save_conversation("Tell me about agents.", "Memory retrieval can be improved with better matching.")
+    memory.save_conversation("Tell me about memory retrieval.", "Memory retrieval finds useful past context.")
+    memory.save_conversation("Explain memory retrieval again.", "Memory retrieval can use scoring.")
     
-    relevant = memory.retrieve_relevant("memory retrieval improvement", top_k=2)
-    assert relevant[0]["user"] == "How can I improve memory retrieval?"
+    relevant = memory.retrieve_relevant("memory retrieval", top_k=2)
+    assert relevant[0]["user"] == "Explain memory retrieval again."
     
     # Cleanup
     if os.path.exists(memory.memory_file):
