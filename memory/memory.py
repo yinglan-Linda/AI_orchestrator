@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from datetime import datetime
 
 class SimpleMemory:
@@ -103,15 +104,15 @@ class SimpleMemory:
     
     def retrieve_relevant(self, query, top_k=3):
         """
-        according to the keyword matching, return the top_k most relevant historical records to the query.
-        return model: list of dicts, each dict contains {'user': ..., 'agent': ..., 'timestamp': ...}
+        Return the top_k most relevant historical records based on keyword matching.
+        User messages are weighted higher than agent responses.
         """
         if not self.conversations:
             return []
 
         # simplified query: split by non-word characters
-        import re
         query_words = set(re.findall(r'\w+', query.lower()))
+        
 
         if not query_words:
             return self.get_recent_history(top_k)
@@ -119,13 +120,15 @@ class SimpleMemory:
         # calculate a match score for each record (the number of overlapping words with the query)
         scored = []
         for conv in self.conversations:
-            user_text = conv.get('user', '')
-            agent_text = conv.get('agent', '')
-            combined = (user_text + ' ' + agent_text).lower()
+            user_text = conv.get('user', '').lower()
+            agent_text = conv.get('agent', '').lower()
+
+            user_match_count = sum(1 for word in query_words if word in user_text)
+            agent_match_count = sum(1 for word in query_words if word in agent_text)
             # calculate the number of matching words
-            match_count = sum(1 for word in query_words if word in combined)
-            if match_count > 0:
-                scored.append((match_count, conv))
+            score = user_match_count * 2 + agent_match_count
+            if score > 0:
+                scored.append((score, conv))
 
         # sort by match score in descending order and take top_k
         scored.sort(key=lambda x: x[0], reverse=True)

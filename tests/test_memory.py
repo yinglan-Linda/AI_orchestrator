@@ -2,6 +2,7 @@ import pytest
 import json
 import tempfile
 import os
+import uuid
 from pathlib import Path
 from memory.memory import SimpleMemory
 
@@ -28,7 +29,6 @@ def temp_memory_file():
 def test_memory_save_conversation():
     """Test saving conversation to memory."""
     # Use unique user_id to avoid conflicts with existing files
-    import uuid
     unique_id = str(uuid.uuid4())
     memory = SimpleMemory(user_id=f"test_user_{unique_id}")
     memory.save_conversation("Hello", "Hi there")
@@ -45,7 +45,6 @@ def test_memory_save_conversation():
 def test_memory_save_preference():
     """Test saving user preference."""
     # Use unique user_id to avoid conflicts with existing files
-    import uuid
     unique_id = str(uuid.uuid4())
     memory = SimpleMemory(user_id=f"test_user_{unique_id}")
     memory.save_preference("coding", 5)
@@ -65,14 +64,14 @@ def test_memory_save_preference():
 def test_memory_retrieve_relevant():
     """Test retrieving relevant conversation history."""
     # Use unique user_id to avoid conflicts with existing files
-    import uuid
     unique_id = str(uuid.uuid4())
     memory = SimpleMemory(user_id=f"test_user_{unique_id}")
-    memory.save_conversation("What is Python?", "Python is a programming language")
-    memory.save_conversation("How to use Python?", "You can write Python code")
+
+    memory.save_conversation("How can I improve memory retrieval?", "You can adjust the scoring function.")
+    memory.save_conversation("Tell me about agents.", "Memory retrieval can be improved with better matching.")
     
-    relevant = memory.retrieve_relevant("Python programming", top_k=2)
-    assert len(relevant) >= 1
+    relevant = memory.retrieve_relevant("memory retrieval improvement", top_k=2)
+    assert relevant[0]["user"] == "How can I improve memory retrieval?"
     
     # Cleanup
     if os.path.exists(memory.memory_file):
@@ -80,7 +79,6 @@ def test_memory_retrieve_relevant():
 
 def test_memory_save_style_preference():
     """Test saving user style preference."""
-    import uuid
     unique_id = str(uuid.uuid4())
     memory = SimpleMemory(user_id=f"test_user_{unique_id}")
 
